@@ -212,6 +212,18 @@ class GccConan(ConanFile):
             self.cpp_info.system_libs.append("dl")
 
         bindir = os.path.join(self.package_folder, "bin")
+        libdir = os.path.join(self.package_folder, "lib")
+
+        # Explicitly declare lib directory so Conan knows about GCC's runtime libraries
+        self.cpp_info.libdirs = [libdir]
+        self.cpp_info.bindirs = [bindir]
+
+        # Add lib directory to runtime library path for GCC runtime libraries
+        # (libgcc_s.so, libstdc++.so, libgfortran.so, etc.)
+        if self.settings.os == "Linux":
+            self.runenv_info.prepend_path("LD_LIBRARY_PATH", libdir)
+        elif self.settings.os == "Macos":
+            self.runenv_info.prepend_path("DYLD_LIBRARY_PATH", libdir)
 
         cc = os.path.join(bindir, f"gcc-{self.version}")
         self.output.info("Creating CC env var with: " + cc)
