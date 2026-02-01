@@ -9,6 +9,7 @@ from conan.tools.env import VirtualBuildEnv
 from conan.tools.microsoft import is_msvc
 from conan.tools.scm import Version
 import os
+import platform
 
 required_conan_version = ">=1.55.0"
 
@@ -69,12 +70,18 @@ class GccConan(ConanFile):
                 "Windows builds aren't currently supported. Contributions to support this are welcome."
             )
         if self.settings.os == "Macos":
-            # FIXME: This recipe should largely support Macos, however the following
-            # errors are present when building using the c3i CI:
-            # clang: error: unsupported option '-print-multi-os-directory'
-            # clang: error: no input files
-            raise ConanInvalidConfiguration(
-                "Macos builds aren't currently supported. Contributions to support this are welcome."
+            if self.settings.arch != "x86_64":
+                # Only Intel macOS is supported, not Apple Silicon
+                raise ConanInvalidConfiguration(
+                    "macOS builds are only supported on Intel (x86_64) architecture. "
+                    "Apple Silicon (ARM64) is not currently supported."
+                )
+            # Warn about case-sensitive filesystem requirement
+            self.output.warning(
+                "Building GCC on macOS requires a case-sensitive filesystem. "
+                "If the build fails with 'redefinition of enumerator' errors in options.h, "
+                "you need to build on a case-sensitive APFS volume. "
+                "See: https://gist.github.com/scottsb/479bebe8b4b86bf17e2d"
             )
         if cross_building(self):
             raise ConanInvalidConfiguration(
@@ -116,6 +123,21 @@ class GccConan(ConanFile):
             # isolate installation from the system as much as possible
             tc.configure_args.append("--with-native-system-header-dir=/usr/include")
             tc.make_args.append("BOOT_LDFLAGS=-Wl,-headerpad_max_install_names")
+
+            # Prevent Clang incompatibility error: unsupported option '-print-multi-os-directory'
+            # macOS uses lib/ not lib64/, so we don't need multi-os-directory detection
+            tc.configure_args.append("--disable-multi-os-directory")
+
+            # Use system/Conan zlib instead of bundled zlib to avoid SDK conflicts
+            # GCC 4.9.3's bundled zlib has macro conflicts with modern macOS SDK headers
+            tc.configure_args.append("--with-system-zlib")
+
+            # Set explicit build/host triplet for x86_64 macOS
+            # Darwin version is the macOS kernel version
+            darwin_version = platform.release().split('.')[0]
+            build_triplet = f"x86_64-apple-darwin{darwin_version}"
+            tc.configure_args.append(f"--build={build_triplet}")
+            tc.configure_args.append(f"--host={build_triplet}")
         tc.generate()
 
         # Don't use AutotoolsDeps here - deps are passed directly in configure_args.
@@ -151,7 +173,11 @@ class GccConan(ConanFile):
 
     def package(self):
         autotools = Autotools(self)
-        autotools.install(target="install-strip")
+        # Don't strip binaries on macOS - it breaks plugin loading capability
+        if self.settings.os == "Macos":
+            autotools.install()
+        else:
+            autotools.install(target="install-strip")
 
         rmdir(self, os.path.join(self.package_folder, "share"))
         rm(self, "*.la", self.package_folder, recursive=True)
