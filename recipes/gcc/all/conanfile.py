@@ -7,6 +7,7 @@ from conan.tools.files import copy, get, replace_in_file, rmdir, rm
 from conan.tools.build import cross_building
 from conan.tools.env import VirtualBuildEnv
 from conan.tools.microsoft import is_msvc
+from conan.tools.scm import Version
 import os
 
 required_conan_version = ">=1.55.0"
@@ -41,11 +42,19 @@ class GccConan(ConanFile):
         self.tool_requires("flex/2.6.4")
 
     def requirements(self):
-        self.requires("mpc/1.2.0")
-        self.requires("mpfr/4.2.0")
-        self.requires("gmp/6.3.0")
+        # GCC 4.x requires era-appropriate dependency versions
+        if Version(self.version) < "5.0":
+            self.requires("mpc/0.8.1")
+            self.requires("mpfr/2.4.2")
+            self.requires("gmp/4.3.2")
+            self.requires("isl/0.12.2")
+            self.requires("cloog/0.18.1")
+        else:
+            self.requires("mpc/1.2.0")
+            self.requires("mpfr/4.2.0")
+            self.requires("gmp/6.3.0")
+            self.requires("isl/0.26")
         self.requires("zlib/[>=1.2.13 <2]")
-        self.requires("isl/0.26")
 
     def package_id(self):
         del self.info.settings.compiler
@@ -91,6 +100,11 @@ class GccConan(ConanFile):
         tc.configure_args.append(f"--with-gmp={self.dependencies['gmp'].package_folder}")
         tc.configure_args.append(f"--with-mpc={self.dependencies['mpc'].package_folder}")
         tc.configure_args.append(f"--with-mpfr={self.dependencies['mpfr'].package_folder}")
+
+        # GCC 4.x uses CLooG for loop optimization
+        if Version(self.version) < "5.0":
+            tc.configure_args.append(f"--with-cloog={self.dependencies['cloog'].package_folder}")
+
         tc.configure_args.append(f"--with-pkgversion=conan GCC {self.version}")
         tc.configure_args.append(f"--program-suffix=-{self.version}")
         tc.configure_args.append(f"--with-bugurl={self.url}/issues")
