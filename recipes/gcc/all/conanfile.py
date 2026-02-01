@@ -39,7 +39,9 @@ class GccConan(ConanFile):
         if self.settings.os == "Linux":
             # binutils recipe is broken for Macos, and Windows uses tools
             # distributed with msys/mingw
-            self.tool_requires("binutils/2.42")
+            # For GCC < 5.0, use system binutils to avoid C runtime object path issues
+            if Version(self.version) >= "5.0":
+                self.tool_requires("binutils/2.42")
         self.tool_requires("flex/2.6.4")
 
     def requirements(self):
@@ -166,6 +168,19 @@ class GccConan(ConanFile):
             os.path.join(self.package_folder, "lib"),
             strict=False,
         )
+
+        # Set LIBRARY_PATH to help newly-built GCC find system C runtime objects (crti.o, crtn.o, etc.)
+        # This is needed during the build when GCC uses its own xgcc to link libgcc_s.so
+        library_path_env = os.environ.get("LIBRARY_PATH", "")
+        if self.settings.os == "Linux":
+            # Add standard library paths for finding C runtime objects
+            system_lib_paths = ["/usr/lib64", "/usr/lib", "/lib64", "/lib"]
+            if library_path_env:
+                library_path_env = ":".join(system_lib_paths + [library_path_env])
+            else:
+                library_path_env = ":".join(system_lib_paths)
+            os.environ["LIBRARY_PATH"] = library_path_env
+            self.output.info(f"Set LIBRARY_PATH={library_path_env}")
 
         autotools = Autotools(self)
         autotools.configure()
