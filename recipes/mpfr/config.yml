@@ -5,3 +5,5 @@ versions:
     folder: all
   "4.2.0":
     folder: all
+  "2.4.2":
+    folder: all

@@ -5,6 +5,9 @@ sources:
       - "https://www.mirrorservice.org/sites/ftp.gnu.org/gnu/mpfr/mpfr-4.2.2.tar.xz"
       - "https://ftp.gnu.org/gnu/mpfr/mpfr-4.2.2.tar.xz"
     sha256: "b67ba0383ef7e8a8563734e2e889ef5ec3c3b898a01d00fa0a6869ad81c6ce01"
+  "2.4.2":
+    url: "http://gcc.gnu.org/pub/gcc/infrastructure/mpfr-2.4.2.tar.bz2"
+    sha256: "c7e75a08a8d49d2082e4caee1591a05d11b9d5627514e678f02d66a124bcf2ba"
   "4.2.1":
     url:
       - "https://ftpmirror.gnu.org/gnu/mpfr/mpfr-4.2.1.tar.xz"

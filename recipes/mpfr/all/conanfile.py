@@ -15,6 +15,7 @@ from conan.tools.files import (
 from conan.tools.gnu import Autotools, AutotoolsToolchain, AutotoolsDeps
 from conan.tools.layout import basic_layout
 from conan.tools.microsoft import is_msvc, check_min_vs, unix_path
+from conan.tools.scm import Version
 
 required_conan_version = ">=1.58.0"
 
@@ -66,7 +67,9 @@ class MpfrConan(ConanFile):
 
     def requirements(self):
         if self.options.exact_int == "gmp":
-            self.requires("gmp/6.3.0", transitive_headers=True)
+            # Use GMP 4.3.2 for old MPFR versions to match the era
+            gmp_version = "4.3.2" if Version(self.version) < "3.0" else "6.3.0"
+            self.requires(f"gmp/{gmp_version}", transitive_headers=True)
         elif self.options.exact_int == "mpir":
             self.requires("mpir/3.0.0")
 
