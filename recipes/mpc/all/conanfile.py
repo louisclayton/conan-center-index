@@ -6,6 +6,7 @@ from conan.tools.layout import basic_layout
 from conan.tools.gnu import Autotools, AutotoolsToolchain, AutotoolsDeps
 from conan.tools.microsoft import is_msvc, unix_path
 from conan.tools.apple import fix_apple_shared_install_name
+from conan.tools.scm import Version
 from conan.errors import ConanInvalidConfiguration
 import os
 
@@ -48,8 +49,13 @@ class MpcConan(ConanFile):
         basic_layout(self, src_folder="src")
 
     def requirements(self):
-        self.requires("gmp/6.3.0", transitive_headers=True)
-        self.requires("mpfr/4.2.0", transitive_headers=True)
+        # Use older dependency versions for MPC 0.x to match the era
+        if Version(self.version) < "1.0":
+            self.requires("gmp/4.3.2", transitive_headers=True)
+            self.requires("mpfr/2.4.2", transitive_headers=True)
+        else:
+            self.requires("gmp/6.3.0", transitive_headers=True)
+            self.requires("mpfr/4.2.0", transitive_headers=True)
 
     def validate(self):
         # FIXME: add msvc support, upstream has a makefile.vc
