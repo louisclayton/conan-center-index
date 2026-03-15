@@ -106,11 +106,12 @@ class freeglutConan(ConanFile):
             self.requires("xorg/system")
 
     def validate(self):
-        if self.settings.os == "Macos":
+        if self.settings.os == "Macos" and Version(self.version) < "3.8.0":
+            # Native Cocoa backend (FREEGLUT_COCOA) was added in 3.8.0.
+            # Older versions only support X11/XQuartz which is not packaged in Conan.
             # see https://github.com/dcnieho/FreeGLUT/issues/27
             # and https://sourceforge.net/p/freeglut/bugs/218/
-            # also, it seems to require `brew cask install xquartz`
-            raise ConanInvalidConfiguration(f"{self.ref} does not support macos")
+            raise ConanInvalidConfiguration(f"{self.ref} does not support macOS before version 3.8.0")
         if Version(self.version) < "3.2.2":
             if (self.settings.compiler == "gcc" and Version(self.settings.compiler.version) >= "10.0") or \
                 (self.settings.compiler == "clang" and Version(self.settings.compiler.version) >= "11.0"):
@@ -138,6 +139,7 @@ class freeglutConan(ConanFile):
         tc.variables["FREEGLUT_PRINT_ERRORS"] = self.options.print_errors_at_runtime
         tc.variables["FREEGLUT_PRINT_WARNINGS"] = self.options.print_warnings_at_runtime
         tc.variables["FREEGLUT_WAYLAND"] = self.options.get_safe("with_wayland", False)
+        tc.variables["FREEGLUT_COCOA"] = self.settings.os == "Macos"
         tc.variables["FREEGLUT_INSTALL_PDB"] = False
         tc.variables["INSTALL_PDB"] = False
         tc.variables["FREEGLUT_REPLACE_GLUT"] = self.options.replace_glut
@@ -176,6 +178,8 @@ class freeglutConan(ConanFile):
         self.cpp_info.components["freeglut_"].libs = collect_libs(self)
         if self.settings.os in ["FreeBSD", "Linux"]:
             self.cpp_info.components["freeglut_"].system_libs.extend(["pthread", "m", "dl", "rt"])
+        elif self.settings.os == "Macos":
+            self.cpp_info.components["freeglut_"].frameworks.extend(["Cocoa", "IOKit", "CoreVideo"])
         elif self.settings.os == "Windows":
             if not self.options.shared:
                 self.cpp_info.components["freeglut_"].defines.append("FREEGLUT_STATIC=1")
