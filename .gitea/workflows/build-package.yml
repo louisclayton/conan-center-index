@@ -12,6 +12,12 @@ on:
       profile:
         description: 'Conan profile name (e.g., macos-x86_64-clang17-release)'
         required: true
+      user:
+        description: 'Conan package user (optional, overrides recipe default)'
+        required: false
+      channel:
+        description: 'Conan package channel (optional, overrides recipe default)'
+        required: false
 
 jobs:
   build:
@@ -80,14 +86,30 @@ jobs:
 
       - name: Build package
         run: |
-          conan create \
-            "recipes/${{ inputs.recipe }}/${{ steps.resolve.outputs.folder }}/conanfile.py" \
-            --version="${{ inputs.version }}" \
-            -pr:h "${{ inputs.profile }}" \
+          CREATE_ARGS=(
+            "recipes/${{ inputs.recipe }}/${{ steps.resolve.outputs.folder }}/conanfile.py"
+            --version="${{ inputs.version }}"
+            -pr:h "${{ inputs.profile }}"
             -pr:b "${{ inputs.profile }}"
+          )
+          if [ -n "${{ inputs.user }}" ]; then
+            CREATE_ARGS+=(--user="${{ inputs.user }}")
+          fi
+          if [ -n "${{ inputs.channel }}" ]; then
+            CREATE_ARGS+=(--channel="${{ inputs.channel }}")
+          fi
+          conan create "${CREATE_ARGS[@]}"
 
       - name: Upload package to conan registry
-        run: conan upload "${{ inputs.recipe }}/${{ inputs.version }}" -r celestyan -c
+        run: |
+          PKG_REF="${{ inputs.recipe }}/${{ inputs.version }}"
+          if [ -n "${{ inputs.user }}" ]; then
+            PKG_REF="${PKG_REF}@${{ inputs.user }}"
+            if [ -n "${{ inputs.channel }}" ]; then
+              PKG_REF="${PKG_REF}/${{ inputs.channel }}"
+            fi
+          fi
+          conan upload "${PKG_REF}" -r celestyan -c
 
       - name: Backup sources
         run: conan cache backup-upload
