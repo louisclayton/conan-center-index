@@ -4,6 +4,14 @@
 
 #include <mpfr.h>
 
+/* MPFR 2.x used GMP_RND* constants, 3.x+ uses MPFR_RND* */
+#ifndef MPFR_RNDD
+#define MPFR_RNDD GMP_RNDD
+#define MPFR_RNDU GMP_RNDU
+#define MPFR_RNDN GMP_RNDN
+#define MPFR_RNDZ GMP_RNDZ
+#endif
+
 int main (void)
 {
   unsigned int i;
