@@ -7,7 +7,9 @@ from conan.tools.files import copy, get, replace_in_file, rmdir, rm
 from conan.tools.build import cross_building
 from conan.tools.env import VirtualBuildEnv
 from conan.tools.microsoft import is_msvc
+from conan.tools.scm import Version
 import os
+import platform
 
 required_conan_version = ">=1.55.0"
 
@@ -37,15 +39,25 @@ class GccConan(ConanFile):
         if self.settings.os == "Linux":
             # binutils recipe is broken for Macos, and Windows uses tools
             # distributed with msys/mingw
-            self.tool_requires("binutils/2.42")
+            # For GCC < 5.0, use system binutils to avoid C runtime object path issues
+            if Version(self.version) >= "5.0":
+                self.tool_requires("binutils/2.42")
         self.tool_requires("flex/2.6.4")
 
     def requirements(self):
-        self.requires("mpc/1.2.0")
-        self.requires("mpfr/4.2.0")
-        self.requires("gmp/6.3.0")
+        # GCC 4.x requires era-appropriate dependency versions
+        if Version(self.version) < "5.0":
+            self.requires("mpc/0.8.1")
+            self.requires("mpfr/2.4.2")
+            self.requires("gmp/4.3.2")
+            self.requires("isl/0.12.2")
+            self.requires("cloog/0.18.1")
+        else:
+            self.requires("mpc/1.2.0")
+            self.requires("mpfr/4.2.0")
+            self.requires("gmp/6.3.0")
+            self.requires("isl/0.26")
         self.requires("zlib/[>=1.2.13 <2]")
-        self.requires("isl/0.26")
 
     def package_id(self):
         del self.info.settings.compiler
@@ -60,12 +72,18 @@ class GccConan(ConanFile):
                 "Windows builds aren't currently supported. Contributions to support this are welcome."
             )
         if self.settings.os == "Macos":
-            # FIXME: This recipe should largely support Macos, however the following
-            # errors are present when building using the c3i CI:
-            # clang: error: unsupported option '-print-multi-os-directory'
-            # clang: error: no input files
-            raise ConanInvalidConfiguration(
-                "Macos builds aren't currently supported. Contributions to support this are welcome."
+            if self.settings.arch != "x86_64":
+                # Only Intel macOS is supported, not Apple Silicon
+                raise ConanInvalidConfiguration(
+                    "macOS builds are only supported on Intel (x86_64) architecture. "
+                    "Apple Silicon (ARM64) is not currently supported."
+                )
+            # Warn about case-sensitive filesystem requirement
+            self.output.warning(
+                "Building GCC on macOS requires a case-sensitive filesystem. "
+                "If the build fails with 'redefinition of enumerator' errors in options.h, "
+                "you need to build on a case-sensitive APFS volume. "
+                "See: https://gist.github.com/scottsb/479bebe8b4b86bf17e2d"
             )
         if cross_building(self):
             raise ConanInvalidConfiguration(
@@ -91,6 +109,11 @@ class GccConan(ConanFile):
         tc.configure_args.append(f"--with-gmp={self.dependencies['gmp'].package_folder}")
         tc.configure_args.append(f"--with-mpc={self.dependencies['mpc'].package_folder}")
         tc.configure_args.append(f"--with-mpfr={self.dependencies['mpfr'].package_folder}")
+
+        # GCC 4.x uses CLooG for loop optimization
+        if Version(self.version) < "5.0":
+            tc.configure_args.append(f"--with-cloog={self.dependencies['cloog'].package_folder}")
+
         tc.configure_args.append(f"--with-pkgversion=conan GCC {self.version}")
         tc.configure_args.append(f"--program-suffix=-{self.version}")
         tc.configure_args.append(f"--with-bugurl={self.url}/issues")
@@ -102,6 +125,21 @@ class GccConan(ConanFile):
             # isolate installation from the system as much as possible
             tc.configure_args.append("--with-native-system-header-dir=/usr/include")
             tc.make_args.append("BOOT_LDFLAGS=-Wl,-headerpad_max_install_names")
+
+            # Prevent Clang incompatibility error: unsupported option '-print-multi-os-directory'
+            # macOS uses lib/ not lib64/, so we don't need multi-os-directory detection
+            tc.configure_args.append("--disable-multi-os-directory")
+
+            # Use system/Conan zlib instead of bundled zlib to avoid SDK conflicts
+            # GCC 4.9.3's bundled zlib has macro conflicts with modern macOS SDK headers
+            tc.configure_args.append("--with-system-zlib")
+
+            # Set explicit build/host triplet for x86_64 macOS
+            # Darwin version is the macOS kernel version
+            darwin_version = platform.release().split('.')[0]
+            build_triplet = f"x86_64-apple-darwin{darwin_version}"
+            tc.configure_args.append(f"--build={build_triplet}")
+            tc.configure_args.append(f"--host={build_triplet}")
         tc.generate()
 
         # Don't use AutotoolsDeps here - deps are passed directly in configure_args.
@@ -131,13 +169,30 @@ class GccConan(ConanFile):
             strict=False,
         )
 
+        # Set LIBRARY_PATH to help newly-built GCC find system C runtime objects (crti.o, crtn.o, etc.)
+        # This is needed during the build when GCC uses its own xgcc to link libgcc_s.so
+        library_path_env = os.environ.get("LIBRARY_PATH", "")
+        if self.settings.os == "Linux":
+            # Add standard library paths for finding C runtime objects
+            system_lib_paths = ["/usr/lib64", "/usr/lib", "/lib64", "/lib"]
+            if library_path_env:
+                library_path_env = ":".join(system_lib_paths + [library_path_env])
+            else:
+                library_path_env = ":".join(system_lib_paths)
+            os.environ["LIBRARY_PATH"] = library_path_env
+            self.output.info(f"Set LIBRARY_PATH={library_path_env}")
+
         autotools = Autotools(self)
         autotools.configure()
         autotools.make()
 
     def package(self):
         autotools = Autotools(self)
-        autotools.install(target="install-strip")
+        # Don't strip binaries on macOS - it breaks plugin loading capability
+        if self.settings.os == "Macos":
+            autotools.install()
+        else:
+            autotools.install(target="install-strip")
 
         rmdir(self, os.path.join(self.package_folder, "share"))
         rm(self, "*.la", self.package_folder, recursive=True)
@@ -157,6 +212,18 @@ class GccConan(ConanFile):
             self.cpp_info.system_libs.append("dl")
 
         bindir = os.path.join(self.package_folder, "bin")
+        libdir = os.path.join(self.package_folder, "lib")
+
+        # Explicitly declare lib directory so Conan knows about GCC's runtime libraries
+        self.cpp_info.libdirs = [libdir]
+        self.cpp_info.bindirs = [bindir]
+
+        # Add lib directory to runtime library path for GCC runtime libraries
+        # (libgcc_s.so, libstdc++.so, libgfortran.so, etc.)
+        if self.settings.os == "Linux":
+            self.runenv_info.prepend_path("LD_LIBRARY_PATH", libdir)
+        elif self.settings.os == "Macos":
+            self.runenv_info.prepend_path("DYLD_LIBRARY_PATH", libdir)
 
         cc = os.path.join(bindir, f"gcc-{self.version}")
         self.output.info("Creating CC env var with: " + cc)
