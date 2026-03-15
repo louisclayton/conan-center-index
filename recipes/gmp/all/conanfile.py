@@ -6,6 +6,7 @@ from conan.tools.files import copy, export_conandata_patches, get, patch, replac
 from conan.tools.gnu import Autotools, AutotoolsToolchain
 from conan.tools.layout import basic_layout
 from conan.tools.microsoft import check_min_vs, is_msvc, unix_path
+from conan.tools.scm import Version
 import os
 import stat
 
@@ -96,6 +97,16 @@ class GmpConan(ConanFile):
             f'--enable-cxx={yes_no(self.options.enable_cxx)}',
             f'--srcdir={"../src"}', # Use relative path to avoid issues with #include "$srcdir/gmp-h.in" on Windows
         ])
+        # GMP 4.x configure scripts use old K&R C code that modern compilers reject
+        # and have outdated config.guess that misdetects modern systems
+        if Version(self.version) < "5.0":
+            tc.extra_cflags.extend(["-Wno-implicit-int", "-Wno-implicit-function-declaration"])
+            # Old config.guess misdetects x86_64 macOS as i386, need to specify explicitly
+            if self.settings.os == "Macos" and self.settings.arch == "x86_64":
+                tc.configure_args.extend([
+                    "--build=x86_64-apple-darwin",
+                    "--host=x86_64-apple-darwin",
+                ])
         if is_msvc(self):
             tc.configure_args.extend([
                 "ac_cv_c_restrict=restrict",
@@ -159,7 +170,9 @@ class GmpConan(ConanFile):
         copy(self, "COPYINGv2", src=self.source_folder, dst=os.path.join(self.package_folder, "licenses"))
         copy(self, "COPYING.LESSERv3", src=self.source_folder, dst=os.path.join(self.package_folder, "licenses"))
         autotools = Autotools(self)
-        autotools.install()
+        # GMP 4.x has race conditions in parallel make install
+        install_args = ["-j1"] if Version(self.version) < "5.0" else []
+        autotools.install(args=install_args)
         rmdir(self, os.path.join(self.package_folder, "lib", "pkgconfig"))
         rmdir(self, os.path.join(self.package_folder, "share"))
         rm(self, "*.la", os.path.join(self.package_folder, "lib"))

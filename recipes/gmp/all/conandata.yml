@@ -20,6 +20,13 @@ sources:
       - "https://gmplib.org/download/gmp/gmp-6.1.2.tar.bz2"
       - "https://ftp.gnu.org/gnu/gmp/gmp-6.1.2.tar.bz2"
     sha256: "5275bb04f4863a13516b2f39392ac5e272f5e1bb8057b18aec1c9b79d73d8fb2"
+  "4.3.2":
+      url:
+        - "https://ftpmirror.gnu.org/gnu/gmp/gmp-4.3.2.tar.bz2"
+        - "https://www.mirrorservice.org/sites/ftp.gnu.org/gnu/gmp/gmp-4.3.2.tar.bz2"
+        - "https://gmplib.org/download/gmp/gmp-4.3.2.tar.bz2"
+        - "https://ftp.gnu.org/gnu/gmp/gmp-4.3.2.tar.bz2"
+      sha256: "936162c0312886c21581002b79932829aa048cfaf9937c6265aeaa14f1cd1775"
 patches:
   "6.3.0":
     - patch_file: "patches/0001-msvc-dumpbin-yasm-wrapper.patch"
