@@ -8,6 +8,9 @@ sources:
   "0.24":
     url: "https://libisl.sourceforge.io/isl-0.24.tar.xz"
     sha256: "043105cc544f416b48736fff8caf077fb0663a717d06b1113f16e391ac99ebad"
+  "0.12.2":
+    url: "https://libisl.sourceforge.io/isl-0.12.2.tar.gz"
+    sha256: "9dcfc146678dd3e8afe5ce67db8279b5cb78b8ce32e444232face190e705b784"
 patches:
   "0.24":
     - patch_file: "patches/0.24-0001-fix-ac_test_cflags.patch"

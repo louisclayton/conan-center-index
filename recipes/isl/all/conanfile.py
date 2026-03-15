@@ -60,7 +60,9 @@ class IslConan(ConanFile):
 
     def requirements(self):
         if self.options.with_int == "gmp":
-            self.requires("gmp/6.3.0")
+            # Use GMP 4.3.2 for old ISL versions to match the era
+            gmp_version = "4.3.2" if Version(self.version) < "0.15" else "6.3.0"
+            self.requires(f"gmp/{gmp_version}")
         elif self.options.with_int == "imath":
             self.requires("imath/3.1.9")
 
@@ -127,3 +129,8 @@ class IslConan(ConanFile):
     def package_info(self):
         self.cpp_info.set_property("pkg_config_name", "isl")
         self.cpp_info.libs = ["isl"]
+        # ISL versions < 0.15 expose GMP headers in public API
+        # Must manually propagate GMP include dirs since old ISL has gmp.h in public headers
+        if self.options.with_int == "gmp" and Version(self.version) < "0.15":
+            gmp_includedirs = self.dependencies["gmp"].cpp_info.aggregated_components().includedirs
+            self.cpp_info.includedirs.extend(gmp_includedirs)
