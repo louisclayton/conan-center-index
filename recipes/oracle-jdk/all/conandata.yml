@@ -1,0 +1,11 @@
+sources:
+  "8.202":
+    Linux:
+      x86_64:
+        url: "https://github.com/frekele/oracle-java/releases/download/8u202-b08/jdk-8u202-linux-x64.tar.gz"
+        sha256: "9a5c32411a6a06e22b69c495b7975034409fa1652d03aeb8eb5b6f59fd4594e0"
+  "8.201":
+    Linux:
+      x86_64:
+        url: "https://github.com/frekele/oracle-java/releases/download/8u201-b09/jdk-8u201-linux-x64.tar.gz"
+        sha256: "cb700cc0ac3ddc728a567c350881ce7e25118eaf7ca97ca9705d4580c506e370"
