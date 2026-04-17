@@ -1,8 +1,15 @@
 sources:
+  "1.8.187":
+    url: "https://github.com/aws/aws-sdk-cpp/archive/refs/tags/1.8.187.tar.gz"
+    sha256: "ae1cb22225b1f47eee351c0064be5e87676bf7090bb9ad19888bea0dab0e2749"
   "1.11.692":
     url: "https://github.com/aws/aws-sdk-cpp/archive/refs/tags/1.11.692.tar.gz"
     sha256: "48af03fe2b19b439344f422015c6f37296920f1972422d94f404001bd9781949"
 patches:
+  "1.8.187":
+    - patch_file: patches/1.9.100-0002-aws-plugin-conf.patch
+      patch_description: Add a file to configure SDK plugins
+      patch_type: conan
   "1.11.692":
     - patch_file: patches/1.11.352-0001-pulseaudio.patch
       patch_description: Use pulseaudio from conan

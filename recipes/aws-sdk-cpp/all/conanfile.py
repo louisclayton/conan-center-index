@@ -510,23 +510,29 @@ class AwsSdkCppConan(ConanFile):
         cmake_layout(self, src_folder="src")
 
     def requirements(self):
-        # These versions come from prefetch_crt_dependency.sh,
-        # don't bump them independently, check the file
-        # Create the new versions for the dependencies in the order shown
-        # in that script, they are mostly topo sorted
-        self.requires("aws-crt-cpp/0.35.2", transitive_headers=True)
-        self.requires("aws-c-auth/0.9.1")
-        self.requires("aws-c-cal/0.9.8")
-        self.requires("aws-c-common/0.12.5")
-        self.requires("aws-c-compression/0.3.1")
-        self.requires("aws-c-event-stream/0.5.7")
-        self.requires("aws-c-http/0.10.5")
-        self.requires("aws-c-io/0.23.2")
-        self.requires("aws-c-mqtt/0.13.3")
-        if self.options.get_safe("s3-crt"):
-            self.requires("aws-c-s3/0.9.2")
-        self.requires("aws-c-sdkutils/0.2.4")  # No mention of this in the code
-        self.requires("aws-checksums/0.2.6")
+        if Version(self.version) >= "1.9":
+            # These versions come from prefetch_crt_dependency.sh,
+            # don't bump them independently, check the file
+            # Create the new versions for the dependencies in the order shown
+            # in that script, they are mostly topo sorted
+            self.requires("aws-crt-cpp/0.35.2", transitive_headers=True)
+            self.requires("aws-c-auth/0.9.1")
+            self.requires("aws-c-cal/0.9.8")
+            self.requires("aws-c-common/0.12.5")
+            self.requires("aws-c-compression/0.3.1")
+            self.requires("aws-c-event-stream/0.5.7")
+            self.requires("aws-c-http/0.10.5")
+            self.requires("aws-c-io/0.23.2")
+            self.requires("aws-c-mqtt/0.13.3")
+            if self.options.get_safe("s3-crt"):
+                self.requires("aws-c-s3/0.9.2")
+            self.requires("aws-c-sdkutils/0.2.4")  # No mention of this in the code
+            self.requires("aws-checksums/0.2.6")
+        else:
+            # 1.8.x only requires the three original CRT libraries
+            self.requires("aws-c-common/0.12.5")
+            self.requires("aws-c-event-stream/0.5.7")
+            self.requires("aws-checksums/0.2.6")
         if self.settings.os != "Windows":
             # Used transitively in core/utils/crypto/openssl/CryptoImpl.h public header
             self.requires("openssl/[>=1.1 <4]", transitive_headers=True)
@@ -553,7 +559,8 @@ class AwsSdkCppConan(ConanFile):
             )
 
     def validate(self):
-        if (is_msvc(self) and self.options.shared
+        if (Version(self.version) >= "1.9"
+                and is_msvc(self) and self.options.shared
                 and not self.dependencies["aws-c-common"].options.shared):
             raise ConanInvalidConfiguration(f"{self.ref} with shared is not supported with aws-c-common static")
 
@@ -568,6 +575,40 @@ class AwsSdkCppConan(ConanFile):
     def source(self):
         get(self, **self.conan_data["sources"][self.version], strip_root=True)
         apply_conandata_patches(self)
+        if Version(self.version) < "1.9":
+            self._fix_event_stream_encoder_api()
+
+    def _fix_event_stream_encoder_api(self):
+        # aws-sdk-cpp 1.8.x was written against an older aws-c-event-stream where
+        # aws_event_stream_message::message_buffer was a uint8_t*, but in
+        # aws-c-event-stream >= 0.3 it became a struct aws_byte_buf.
+        encoder = os.path.join(self.source_folder,
+                               "aws-cpp-sdk-core", "source", "utils", "event",
+                               "EventStreamEncoder.cpp")
+        content = open(encoder).read()
+        content = content.replace(
+            "signedMessage.message_buffer ? aws_event_stream_message_total_length",
+            "signedMessage.message_buffer.buffer ? aws_event_stream_message_total_length",
+        )
+        content = content.replace(
+            "outputBits(signedMessage.message_buffer, signedMessage.message_buffer",
+            "outputBits(signedMessage.message_buffer.buffer, signedMessage.message_buffer.buffer",
+        )
+        content = content.replace(
+            "msg->message_buffer ? aws_event_stream_message_total_length",
+            "msg->message_buffer.buffer ? aws_event_stream_message_total_length",
+        )
+        content = content.replace(
+            "signedMessage.WriteEventPayload(msg->message_buffer, msglen)",
+            "signedMessage.WriteEventPayload(msg->message_buffer.buffer, msglen)",
+        )
+        # Replace brace-initializer with memset to avoid GCC 4.9 -Wmissing-field-initializers
+        # on the nested aws_byte_buf member of aws_event_stream_message
+        content = content.replace(
+            "aws_event_stream_message empty{nullptr, nullptr, 0};\n                    return empty;",
+            "aws_event_stream_message empty;\n                    memset(&empty, 0, sizeof(empty));\n                    return empty;",
+        )
+        open(encoder, "w").write(content)
 
     def _enabled_sdks(self):
         return [sdk for sdk in self._sdks
@@ -599,6 +640,9 @@ class AwsSdkCppConan(ConanFile):
             tc.cache_variables["CURL_HAS_TLS_PROXY_EXITCODE__TRYRUN_OUTPUT"] = ""
         if is_msvc(self):
             tc.preprocessor_definitions["_SILENCE_CXX17_OLD_ALLOCATOR_MEMBERS_DEPRECATION_WARNING"] = "1"
+        if Version(self.version) < "1.9":
+            # aws-sdk-cpp 1.8.x uses deprecated OpenSSL 1.x HMAC API; suppress warnings-as-errors
+            tc.extra_cxxflags = ["-Wno-deprecated-declarations"]
         tc.cache_variables["BUILD_SHARED_LIBS"] = self.options.shared
         tc.generate()
 
@@ -616,6 +660,10 @@ class AwsSdkCppConan(ConanFile):
 
     def _create_project_cmake_module(self):
         # package files needed to build other components (e.g. aws-cdi-sdk) with this SDK
+        # VersionConfig.h is under src/ in 1.9+ but directly in the SDK dir in 1.8.x
+        version_config_path = ("src/aws-cpp-sdk-core/include/aws/core/VersionConfig.h"
+                               if Version(self.version) >= "1.9"
+                               else "aws-cpp-sdk-core/include/aws/core/VersionConfig.h")
         dependant_files = [
             "cmake/compiler_settings.cmake",
             "cmake/initialize_project_version.cmake",
@@ -623,7 +671,7 @@ class AwsSdkCppConan(ConanFile):
             "cmake/sdk_plugin_conf.cmake",
             "toolchains/cmakeProjectConfig.cmake",
             "toolchains/pkg-config.pc.in",
-            "src/aws-cpp-sdk-core/include/aws/core/VersionConfig.h"
+            version_config_path,
         ]
         for file in dependant_files:
             copy(self, file, src=self.source_folder, dst=os.path.join(self.package_folder, self._res_folder))
@@ -664,23 +712,30 @@ class AwsSdkCppConan(ConanFile):
         self.cpp_info.components["core"].set_property("cmake_target_name", "AWS::aws-sdk-cpp-core")
         self.cpp_info.components["core"].set_property("pkg_config_name", "aws-sdk-cpp-core")
         self.cpp_info.components["core"].libs = ["aws-cpp-sdk-core"]
-        self.cpp_info.components["core"].requires = [
-            "aws-crt-cpp::aws-crt-cpp",
-            "aws-c-auth::aws-c-auth",
-            "aws-c-cal::aws-c-cal",
-            "aws-c-common::aws-c-common",
-            "aws-c-compression::aws-c-compression",
-            "aws-c-event-stream::aws-c-event-stream",
-            "aws-c-http::aws-c-http",
-            "aws-c-io::aws-c-io",
-            "aws-c-mqtt::aws-c-mqtt",
-            "aws-checksums::aws-checksums",
-            "zlib::zlib"
-        ]
-
-        self.cpp_info.components["core"].requires.extend([
-            "aws-c-sdkutils::aws-c-sdkutils",
-        ])
+        if Version(self.version) >= "1.9":
+            self.cpp_info.components["core"].requires = [
+                "aws-crt-cpp::aws-crt-cpp",
+                "aws-c-auth::aws-c-auth",
+                "aws-c-cal::aws-c-cal",
+                "aws-c-common::aws-c-common",
+                "aws-c-compression::aws-c-compression",
+                "aws-c-event-stream::aws-c-event-stream",
+                "aws-c-http::aws-c-http",
+                "aws-c-io::aws-c-io",
+                "aws-c-mqtt::aws-c-mqtt",
+                "aws-checksums::aws-checksums",
+                "zlib::zlib"
+            ]
+            self.cpp_info.components["core"].requires.extend([
+                "aws-c-sdkutils::aws-c-sdkutils",
+            ])
+        else:
+            self.cpp_info.components["core"].requires = [
+                "aws-c-common::aws-c-common",
+                "aws-c-event-stream::aws-c-event-stream",
+                "aws-checksums::aws-checksums",
+                "zlib::zlib",
+            ]
 
         for sdk in self._enabled_sdks():
             # TODO: We might want to set cmake_components if the targets dont match the component names
@@ -712,7 +767,7 @@ class AwsSdkCppConan(ConanFile):
         if self.settings.os in ["Linux", "FreeBSD"]:
             self.cpp_info.components["core"].system_libs.append("atomic")
 
-        if self.options.get_safe("s3-crt"):
+        if self.options.get_safe("s3-crt") and Version(self.version) >= "1.9":
             self.cpp_info.components["s3-crt"].requires.append("aws-c-s3::aws-c-s3")
 
         if self.settings.os == "Macos":
