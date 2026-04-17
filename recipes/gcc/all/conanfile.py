@@ -31,7 +31,7 @@ class GccConan(ConanFile):
         if self.settings.compiler in ["clang", "apple-clang"]:
             # Can't remove this from cxxflags with autotools - so get rid of it
             del self.settings.compiler.libcxx
-            
+
         # https://github.com/gcc-mirror/gcc/blob/6b5248d15c6d10325c6cbb92a0e0a9eb04e3f122/libcody/configure#L2505C11-L2505C25
         del self.settings.compiler.cppstd
 
@@ -45,17 +45,17 @@ class GccConan(ConanFile):
         self.tool_requires("flex/2.6.4")
 
     def requirements(self):
-        # GCC 4.x requires era-appropriate dependency versions
+        # GCC 4.x requires era-appropriate dependency versions available in local repo
         if Version(self.version) < "5.0":
-            self.requires("mpc/0.8.1")
-            self.requires("mpfr/2.4.2")
             self.requires("gmp/4.3.2")
+            self.requires("mpfr/2.4.2")
+            self.requires("mpc/0.8.1")
             self.requires("isl/0.12.2")
             self.requires("cloog/0.18.1")
         else:
-            self.requires("mpc/1.2.0")
-            self.requires("mpfr/4.2.0")
             self.requires("gmp/6.3.0")
+            self.requires("mpfr/4.2.0")
+            self.requires("mpc/1.2.0")
             self.requires("isl/0.26")
         self.requires("zlib/[>=1.2.13 <2]")
 
@@ -109,8 +109,6 @@ class GccConan(ConanFile):
         tc.configure_args.append(f"--with-gmp={self.dependencies['gmp'].package_folder}")
         tc.configure_args.append(f"--with-mpc={self.dependencies['mpc'].package_folder}")
         tc.configure_args.append(f"--with-mpfr={self.dependencies['mpfr'].package_folder}")
-
-        # GCC 4.x uses CLooG for loop optimization
         if Version(self.version) < "5.0":
             tc.configure_args.append(f"--with-cloog={self.dependencies['cloog'].package_folder}")
 
