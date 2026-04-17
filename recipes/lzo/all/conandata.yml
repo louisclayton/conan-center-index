@@ -2,3 +2,12 @@ sources:
   "2.10":
     sha256: c0f892943208266f9b6543b3ae308fab6284c5c90e627931446fb49b4221a072
     url: http://www.oberhumer.com/opensource/lzo/download/lzo-2.10.tar.gz
+  "2.09":
+    sha256: f294a7ced313063c057c504257f437c8335c41bfeed23531ee4e6a2b87bcb34c
+    url: http://www.oberhumer.com/opensource/lzo/download/lzo-2.09.tar.gz
+  "2.08":
+    sha256: ac1b3e4dee46febe9fd28737eb7f5692d3232ef1a01da10444394c3d47536614
+    url: http://www.oberhumer.com/opensource/lzo/download/lzo-2.08.tar.gz
+  "2.07":
+    sha256: 9298ccf43f856ef00643d110042b2fefe694b569c161aef0c6f8e4ada590e6d4
+    url: http://www.oberhumer.com/opensource/lzo/download/lzo-2.07.tar.gz

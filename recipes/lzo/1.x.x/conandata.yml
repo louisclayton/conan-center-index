@@ -1,0 +1,4 @@
+sources:
+  "1.08":
+    sha256: bcead46b0bd887c3987e977a0a7d4c547b0f70f926d45e253784137569f57b9a
+    url: http://www.oberhumer.com/opensource/lzo/download/LZO-v1/lzo-1.08.tar.gz
