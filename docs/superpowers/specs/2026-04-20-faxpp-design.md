@@ -83,6 +83,10 @@ No patches required.
 - Remove `.la` files from `lib/`
 - Call `fix_apple_shared_install_name()` for macOS relocatability
 
+### `package_id()`
+
+Delete `compiler.cppstd` and `compiler.libcxx` from the package ID — FAXPP is a pure C library and these settings are irrelevant.
+
 ### `package_info()`
 
 - `self.cpp_info.libs = ["faxpp"]`
