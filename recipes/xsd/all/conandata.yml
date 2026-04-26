@@ -1,4 +1,7 @@
 sources:
+  "3.3.0":
+    url: "https://codesynthesis.com/download/xsd/3.3/xsd-3.3.0+dep.tar.bz2"
+    sha256: "e9c9f7e9cd06abd8fa98b92544798fd179a5ab56c13453beb9f2e168f201afdf"
   "4.0.0":
     url: "https://codesynthesis.com/download/xsd/4.0/xsd-4.0.0+dep.tar.bz2"
     sha256: "eca52a9c8f52cdbe2ae4e364e4a909503493a0d51ea388fc6c9734565a859817"
